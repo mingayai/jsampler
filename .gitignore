@@ -1,0 +1,13 @@
+.DS_Store
+.env
+.env.local
+dist/
+node_modules/
+.pnpm-store/
+playwright-report/
+test-results/
+coverage/
+temp_audio/
+static/*.mp3
+static/*.wav
+*.log

@@ -1,0 +1,228 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="theme-color" content="#0b0e14" />
+    <meta
+      name="description"
+      content="Slice audio in your browser and play it from a keyboard or touch pads."
+    />
+    <title>JSampler</title>
+  </head>
+  <body>
+    <a class="skip-link" href="#workspace">Skip to sampler</a>
+    <main class="app-shell" id="workspace">
+      <header class="app-header">
+        <div>
+          <p class="eyebrow">Browser instrument</p>
+          <h1>JSampler</h1>
+          <p class="lede">Find the hits. Play the pieces. Capture a pattern.</p>
+        </div>
+        <div class="app-status" id="appStatus" role="status" aria-live="polite">
+          <span class="status-dot" aria-hidden="true"></span>
+          <span id="appStatusText">Ready for audio</span>
+        </div>
+      </header>
+
+      <section class="load-panel panel" aria-labelledby="loadTitle">
+        <div class="section-heading">
+          <div>
+            <p class="step-label">01 · Source</p>
+            <h2 id="loadTitle">Load a sample</h2>
+          </div>
+          <p class="section-note">WAV, MP3, M4A, or FLAC · processed locally</p>
+        </div>
+        <div class="load-grid">
+          <label class="drop-zone" id="dropZone" for="audioFile">
+            <input
+              id="audioFile"
+              type="file"
+              accept="audio/wav,audio/mpeg,audio/mp4,audio/flac,.wav,.mp3,.m4a,.flac"
+            />
+            <span class="drop-icon" aria-hidden="true">↥</span>
+            <span><strong>Drop audio here</strong><small>or choose a file</small></span>
+          </label>
+          <div class="file-meta" id="fileMeta">
+            <span class="meta-kicker">Current source</span>
+            <strong id="fileName">Nothing loaded</strong>
+            <span id="fileDetails">Choose a file to detect slices.</span>
+          </div>
+        </div>
+
+        <div class="youtube-import" id="youtubeImport" hidden>
+          <div class="youtube-header">
+            <div>
+              <h3>Import from YouTube</h3>
+              <p>Only process media you own or have permission to use.</p>
+            </div>
+            <span class="optional-tag">Optional backend</span>
+          </div>
+          <form id="youtubeForm">
+            <label class="field grow">
+              <span>YouTube URL</span>
+              <input
+                id="youtubeUrl"
+                type="url"
+                inputmode="url"
+                autocomplete="off"
+                placeholder="https://www.youtube.com/watch?v=…"
+                required
+              />
+            </label>
+            <div class="import-options">
+              <label class="field">
+                <span>Format</span>
+                <select id="youtubeFormat">
+                  <option value="mp3">MP3</option>
+                  <option value="wav">WAV</option>
+                </select>
+              </label>
+              <label class="field">
+                <span>Start</span>
+                <input id="youtubeStart" type="number" min="0" max="900" value="0" />
+              </label>
+              <label class="field">
+                <span>Max seconds</span>
+                <input id="youtubeDuration" type="number" min="10" max="900" value="600" />
+              </label>
+            </div>
+            <label class="permission-check">
+              <input id="rightsConfirmed" type="checkbox" required />
+              <span>I own this media or have permission to process it.</span>
+            </label>
+            <div class="import-actions">
+              <button class="button secondary" id="youtubeSubmit" type="submit">Import audio</button>
+              <p id="youtubeStatus" role="status" aria-live="polite"></p>
+            </div>
+          </form>
+        </div>
+      </section>
+
+      <section class="wave-panel panel" aria-labelledby="sliceTitle">
+        <div class="section-heading">
+          <div>
+            <p class="step-label">02 · Slice</p>
+            <h2 id="sliceTitle">Shape the cut</h2>
+          </div>
+          <div class="bank-controls" aria-label="Slice bank controls">
+            <button class="icon-button" id="previousBank" type="button" aria-label="Previous slice bank">←</button>
+            <output id="bankStatus">Bank 1 / 1 · 0 slices</output>
+            <button class="icon-button" id="nextBank" type="button" aria-label="Next slice bank">→</button>
+          </div>
+        </div>
+        <div class="wave-wrap">
+          <canvas
+            id="waveform"
+            height="240"
+            role="img"
+            aria-label="Waveform. Load audio to view detected slices."
+          ></canvas>
+          <div class="wave-empty" id="waveEmpty">Your waveform will appear here</div>
+        </div>
+        <div class="slice-controls">
+          <label class="range-field">
+            <span><strong>Detection start</strong><output id="startValue">0%</output></span>
+            <input id="startPosition" type="range" min="0" max="1000" value="0" />
+          </label>
+          <label class="range-field">
+            <span><strong>Sensitivity</strong><output id="sensitivityValue">1.00</output></span>
+            <input id="sensitivity" type="range" min="0" max="5" step="0.01" value="1" />
+          </label>
+          <fieldset class="mode-group">
+            <legend>Playback modes</legend>
+            <label class="toggle">
+              <input id="gateMode" type="checkbox" checked />
+              <span>Gate</span>
+            </label>
+            <label class="toggle">
+              <input id="monoMode" type="checkbox" checked />
+              <span>Mono</span>
+            </label>
+            <label class="toggle">
+              <input id="throughMode" type="checkbox" />
+              <span>Through</span>
+            </label>
+          </fieldset>
+        </div>
+      </section>
+
+      <section class="pad-panel panel" aria-labelledby="playTitle">
+        <div class="section-heading">
+          <div>
+            <p class="step-label">03 · Play</p>
+            <h2 id="playTitle">Trigger slices</h2>
+          </div>
+          <p class="section-note">Z / X changes bank · Escape stops all audio</p>
+        </div>
+        <div class="pad-grid" id="padGrid" aria-label="Slice trigger pads"></div>
+      </section>
+
+      <section class="sequence-panel panel" aria-labelledby="sequenceTitle">
+        <div class="section-heading">
+          <div>
+            <p class="step-label">04 · Sequence</p>
+            <h2 id="sequenceTitle">Capture a pattern</h2>
+          </div>
+          <output class="transport-state" id="transportState">Idle</output>
+        </div>
+        <div class="transport-controls">
+          <label class="field compact">
+            <span>BPM</span>
+            <input id="bpm" type="number" min="60" max="200" value="120" />
+          </label>
+          <label class="field compact">
+            <span>Time</span>
+            <select id="timeSignature">
+              <option value="4">4 / 4</option>
+              <option value="3">3 / 4</option>
+              <option value="2">2 / 4</option>
+            </select>
+          </label>
+          <label class="field compact">
+            <span>Count-in</span>
+            <select id="countIn">
+              <option value="0">None</option>
+              <option value="1" selected>1 bar</option>
+              <option value="2">2 bars</option>
+              <option value="4">4 bars</option>
+            </select>
+          </label>
+          <label class="field compact">
+            <span>Grid</span>
+            <select id="grid">
+              <option value="1">1 / 4</option>
+              <option value="2">1 / 8</option>
+              <option value="4" selected>1 / 16</option>
+            </select>
+          </label>
+          <label class="toggle metronome-toggle">
+            <input id="metronome" type="checkbox" />
+            <span><i id="metronomePulse" aria-hidden="true"></i>Metronome</span>
+          </label>
+        </div>
+        <div class="transport-actions">
+          <button class="button record" id="record" type="button">● Record</button>
+          <button class="button" id="playPattern" type="button" disabled>▶ Play</button>
+          <button class="button quiet" id="clearPattern" type="button" disabled>Clear</button>
+          <button class="button danger" id="stopAll" type="button" disabled>Stop all</button>
+        </div>
+        <div class="timeline-wrap">
+          <canvas
+            id="timeline"
+            height="220"
+            role="img"
+            aria-label="Sixteen-second pattern timeline. No events recorded."
+          ></canvas>
+          <p class="timeline-hint" id="timelineHint">Record a performance, then drag events to quantize the groove.</p>
+        </div>
+      </section>
+
+      <footer>
+        <p>Audio stays in this tab unless you explicitly use the optional import service.</p>
+        <p><kbd>Q</kbd>–<kbd>]</kbd> and <kbd>A</kbd>–<kbd>'</kbd> play · <kbd>Z</kbd>/<kbd>X</kbd> bank · <kbd>Esc</kbd> stop</p>
+      </footer>
+    </main>
+    <script type="module" src="/src/main.js"></script>
+  </body>
+</html>
