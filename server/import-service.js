@@ -68,6 +68,7 @@ export class ImportService {
     this.runCommand = dependencies.runCommand ?? runCommand;
     this.fs = dependencies.fs ?? fs;
     this.createId = dependencies.createId ?? randomUUID;
+    this.logError = dependencies.logError ?? console.error;
     this.jobs = new Map();
     this.queue = [];
     this.running = 0;
@@ -177,7 +178,6 @@ export class ImportService {
         this.#ytDlpArgs([
           '--print',
           'duration',
-          '--no-warnings',
           '--no-playlist',
           request.url
         ]),
@@ -214,7 +214,6 @@ export class ImportService {
           request.format,
           '--audio-quality',
           '0',
-          '--no-warnings',
           '--no-playlist',
           '--output',
           outputPath,
@@ -275,6 +274,7 @@ export class ImportService {
       this.#scheduleCleanup(job);
     } catch (error) {
       const failure = this.#classifyFailure(error);
+      this.#logProcessFailure(job.id, error, failure);
       job.status = 'failed';
       job.progress = 1;
       job.message = failure.message;
@@ -292,8 +292,21 @@ export class ImportService {
   }
 
   #ytDlpArgs(args) {
-    if (!this.config.ytDlpJsRuntime) return args;
-    return ['--js-runtimes', this.config.ytDlpJsRuntime, ...args];
+    const options = [];
+    if (this.config.ytDlpJsRuntime) {
+      options.push('--js-runtimes', this.config.ytDlpJsRuntime);
+    }
+    if (this.config.ytDlpExtractorArgs) {
+      options.push('--extractor-args', this.config.ytDlpExtractorArgs);
+    }
+    if (this.config.ytDlpCookiesPath) {
+      options.push('--cookies', this.config.ytDlpCookiesPath);
+    }
+    if (this.config.ytDlpProxy) {
+      options.push('--proxy', this.config.ytDlpProxy);
+    }
+    if (this.config.ytDlpForceIpv4) options.push('--force-ipv4');
+    return [...options, ...args];
   }
 
   #classifyFailure(error) {
@@ -316,6 +329,28 @@ export class ImportService {
     }
     if (
       isYtDlp &&
+      /sign in to confirm|not a bot|cookies-from-browser|authentication required/i.test(
+        details
+      )
+    ) {
+      return new ImportServiceError(
+        'YOUTUBE_NETWORK_BLOCKED',
+        'YouTube rejected this server network. Configure a proxy or cookie secret and redeploy.'
+      );
+    }
+    if (
+      isYtDlp &&
+      /po token|proof of origin|http error 403|forbidden|requested format is not available/i.test(
+        details
+      )
+    ) {
+      return new ImportServiceError(
+        'YOUTUBE_ACCESS_BLOCKED',
+        'YouTube blocked this download. Check the Render logs and PO-token, proxy, or cookie configuration.'
+      );
+    }
+    if (
+      isYtDlp &&
       /page needs to be reloaded|signature solving failed|nsig extraction failed/i.test(
         details
       )
@@ -325,9 +360,26 @@ export class ImportService {
         'The installed yt-dlp is too old for YouTube. Update yt-dlp and restart JSampler.'
       );
     }
+    if (isYtDlp) {
+      return new ImportServiceError(
+        'YOUTUBE_IMPORT_FAILED',
+        'YouTube import failed. Check the Render logs for yt-dlp details.'
+      );
+    }
     return new ImportServiceError(
       'TRANSCODE_FAILED',
-      'Audio processing failed'
+      'Audio transcoding failed'
+    );
+  }
+
+  #logProcessFailure(jobId, error, failure) {
+    let details = String(error.stderr || error.message || error).trim();
+    if (this.config.ytDlpProxy) {
+      details = details.replaceAll(this.config.ytDlpProxy, '[redacted proxy]');
+    }
+    details = details.slice(-8000);
+    this.logError(
+      `[youtube-import:${jobId}] ${failure.code}: ${details || failure.message}`
     );
   }
 

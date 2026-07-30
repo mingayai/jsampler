@@ -51,10 +51,26 @@ const validPayload = {
 
 describe('server application', () => {
   it('keeps proxy trust disabled unless an explicit hop count is configured', () => {
-    expect(createServerConfig({}, '/tmp').trustProxyHops).toBe(0);
-    expect(
-      createServerConfig({ TRUST_PROXY_HOPS: '1' }, '/tmp').trustProxyHops
-    ).toBe(1);
+    const defaults = createServerConfig({}, '/tmp');
+    expect(defaults.trustProxyHops).toBe(0);
+    expect(defaults.ytDlpForceIpv4).toBe(false);
+    const render = createServerConfig(
+      {
+        TRUST_PROXY_HOPS: '1',
+        YT_DLP_EXTRACTOR_ARGS: 'youtube:player_client=mweb',
+        YT_DLP_COOKIES_PATH: '/etc/secrets/youtube-cookies.txt',
+        YT_DLP_PROXY: 'http://proxy.example:8080',
+        YT_DLP_FORCE_IPV4: 'true'
+      },
+      '/tmp'
+    );
+    expect(render).toMatchObject({
+      trustProxyHops: 1,
+      ytDlpExtractorArgs: 'youtube:player_client=mweb',
+      ytDlpCookiesPath: '/etc/secrets/youtube-cookies.txt',
+      ytDlpProxy: 'http://proxy.example:8080',
+      ytDlpForceIpv4: true
+    });
   });
 
   it('exposes only safe capability information', async () => {

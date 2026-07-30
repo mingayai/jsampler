@@ -112,7 +112,7 @@ It never serves the repository root. Production serves only `dist/` and the temp
 
 The repository includes a production `Dockerfile` and a `render.yaml` Blueprint. Push the repository to GitHub, GitLab, or Bitbucket, choose **New → Blueprint** in Render, connect the repository, and apply the detected Blueprint.
 
-The Blueprint builds the frontend and Express service in one image, enables the rights-confirmed YouTube import interface, binds to Render's assigned port, and checks `/api/health`. Imported files are temporary and the service is intentionally configured as one instance.
+The Blueprint builds the frontend and Express service in one image, enables the rights-confirmed YouTube import interface, binds to Render's assigned port, and checks `/api/health`. The image includes a pinned yt-dlp release, Node signature solving, and a BgUtils proof-of-origin token provider configured for YouTube's `mweb` client. Imported files are temporary and the service is intentionally configured as one instance.
 
 For local Docker verification:
 
@@ -164,9 +164,15 @@ Environment options:
 | `TRUST_PROXY_HOPS` | `0` | Trusted reverse-proxy hops; Render uses `1` |
 | `YT_DLP_PATH` | `yt-dlp` | Downloader executable name or absolute path |
 | `YT_DLP_JS_RUNTIME` | unset | JavaScript runtime passed to yt-dlp, such as `node` |
+| `YT_DLP_EXTRACTOR_ARGS` | unset | yt-dlp extractor options; Docker uses `youtube:player_client=mweb` |
+| `YT_DLP_FORCE_IPV4` | `false` | Passes `--force-ipv4` to yt-dlp |
+| `YT_DLP_COOKIES_PATH` | unset | Optional Netscape-format YouTube cookie file |
+| `YT_DLP_PROXY` | unset | Optional HTTP, HTTPS, or SOCKS proxy URL |
 | `FFMPEG_PATH` | `ffmpeg` | Transcoder executable name or absolute path |
 
 This service is intended for a small trusted deployment. It is not a multi-tenant media-downloading platform.
+
+If Render reports `YOUTUBE_NETWORK_BLOCKED`, YouTube is rejecting the service's cloud IP rather than the import API being disabled. See [README_deployment.md](README_deployment.md#youtube-import-troubleshooting) for the exact Render proxy/cookie setup and log checks.
 
 ## Included default track
 

@@ -6,7 +6,7 @@ import { ImportService } from '../../server/import-service.js';
 
 const temporaryDirectories = [];
 
-async function createService(overrides = {}, runCommand) {
+async function createService(overrides = {}, runCommand, dependencies = {}) {
   const outputDirectory = await fs.mkdtemp(path.join(os.tmpdir(), 'jsampler-test-'));
   temporaryDirectories.push(outputDirectory);
   return new ImportService(
@@ -26,7 +26,9 @@ async function createService(overrides = {}, runCommand) {
         let id = 0;
         return () => `job-${++id}`;
       })(),
-      runCommand
+      runCommand,
+      logError: () => {},
+      ...dependencies
     }
   );
 }
@@ -122,6 +124,48 @@ describe('ImportService', () => {
     service.close();
   });
 
+  it('passes cloud access options to every yt-dlp call', async () => {
+    const ytDlpCalls = [];
+    const service = await createService(
+      {
+        ytDlpJsRuntime: 'node',
+        ytDlpExtractorArgs: 'youtube:player_client=mweb',
+        ytDlpCookiesPath: '/etc/secrets/youtube-cookies.txt',
+        ytDlpProxy: 'http://proxy.example:8080',
+        ytDlpForceIpv4: true
+      },
+      async (command, args) => {
+        if (command === 'yt-dlp') {
+          ytDlpCalls.push(args);
+          if (args.includes('duration')) return { stdout: '120', stderr: '' };
+          await fs.writeFile(args[args.indexOf('--output') + 1], 'audio');
+        }
+        if (command === 'ffmpeg') {
+          await fs.writeFile(args.at(-1), 'processed');
+        }
+        return { stdout: '', stderr: '' };
+      }
+    );
+    const queued = service.submit(parsedRequest);
+    await waitForJob(service, queued.job_id, 'ready');
+    for (const args of ytDlpCalls) {
+      expect(args).toEqual(
+        expect.arrayContaining([
+          '--js-runtimes',
+          'node',
+          '--extractor-args',
+          'youtube:player_client=mweb',
+          '--cookies',
+          '/etc/secrets/youtube-cookies.txt',
+          '--proxy',
+          'http://proxy.example:8080',
+          '--force-ipv4'
+        ])
+      );
+    }
+    service.close();
+  });
+
   it('returns a stable failure and continues the queue', async () => {
     let calls = 0;
     const service = await createService({}, async () => {
@@ -159,6 +203,35 @@ describe('ImportService', () => {
       message:
         'The installed yt-dlp is too old for YouTube. Update yt-dlp and restart JSampler.'
     });
+    service.close();
+  });
+
+  it('reports and logs a YouTube cloud-network block', async () => {
+    const logs = [];
+    const service = await createService(
+      { ytDlpProxy: 'http://user:secret@proxy.example:8080' },
+      async (command) => {
+        const error = new Error(`${command} exited with code 1`);
+        error.code = 'PROCESS_FAILED';
+        error.command = command;
+        error.stderr =
+          'ERROR: [youtube] Sign in to confirm you’re not a bot. Proxy http://user:secret@proxy.example:8080 failed. Use --cookies.';
+        throw error;
+      },
+      { logError: (message) => logs.push(message) }
+    );
+    const queued = service.submit(parsedRequest);
+    const failed = await waitForJob(service, queued.job_id, 'failed');
+    expect(failed).toMatchObject({
+      error_code: 'YOUTUBE_NETWORK_BLOCKED',
+      message:
+        'YouTube rejected this server network. Configure a proxy or cookie secret and redeploy.'
+    });
+    expect(logs).toHaveLength(1);
+    expect(logs[0]).toContain('YOUTUBE_NETWORK_BLOCKED');
+    expect(logs[0]).toContain('not a bot');
+    expect(logs[0]).toContain('[redacted proxy]');
+    expect(logs[0]).not.toContain('user:secret');
     service.close();
   });
 

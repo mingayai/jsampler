@@ -30,6 +30,10 @@ export function createServerConfig(environment = process.env, rootDirectory = pr
     maxQueuedImports: envNumber(environment, 'IMPORT_MAX_QUEUED', 4),
     ytDlpPath: environment.YT_DLP_PATH || 'yt-dlp',
     ytDlpJsRuntime: environment.YT_DLP_JS_RUNTIME || null,
+    ytDlpExtractorArgs: environment.YT_DLP_EXTRACTOR_ARGS || null,
+    ytDlpCookiesPath: environment.YT_DLP_COOKIES_PATH || null,
+    ytDlpProxy: environment.YT_DLP_PROXY || null,
+    ytDlpForceIpv4: envBoolean(environment, 'YT_DLP_FORCE_IPV4', false),
     ffmpegPath: environment.FFMPEG_PATH || 'ffmpeg',
     trustProxyHops: Math.max(
       0,

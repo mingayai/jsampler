@@ -53,18 +53,21 @@ The multi-stage image:
 - prunes development Node dependencies;
 - installs FFmpeg and a pinned yt-dlp release;
 - installs yt-dlp's recommended dependencies and uses Node for JavaScript signature solving;
+- builds a pinned BgUtils proof-of-origin token provider and runs it beside JSampler;
+- configures yt-dlp's YouTube `mweb` client to request tokens from that local provider;
 - copies only the production server, frontend build, and runtime dependencies;
-- runs `node server.js` as the unprivileged `node` user.
+- runs both processes as the unprivileged `node` user.
 
-The yt-dlp version is controlled by the `YT_DLP_VERSION` Docker build argument. To test a newer release before changing the pinned default:
+The yt-dlp and provider versions are controlled by the `YT_DLP_VERSION` and `BGUTIL_PROVIDER_VERSION` Docker build arguments. To test newer releases before changing the pinned defaults:
 
 ```bash
 docker build \
   --build-arg YT_DLP_VERSION=2026.7.4 \
+  --build-arg BGUTIL_PROVIDER_VERSION=1.3.1 \
   -t jsampler .
 ```
 
-YouTube changes independently of JSampler. Periodically check the [yt-dlp release history](https://pypi.org/project/yt-dlp/), update the pinned version in `Dockerfile`, rebuild, and redeploy.
+YouTube changes independently of JSampler. Periodically check the [yt-dlp release history](https://pypi.org/project/yt-dlp/) and [BgUtils provider releases](https://pypi.org/project/bgutil-ytdlp-pot-provider/), update the pinned versions in `Dockerfile`, rebuild, test an authorized import, and redeploy.
 
 ## Production environment
 
@@ -83,9 +86,46 @@ YouTube changes independently of JSampler. Periodically check the [yt-dlp releas
 | `IMPORT_MAX_QUEUED` | `4` | Waiting jobs |
 | `YT_DLP_PATH` | image default | yt-dlp executable |
 | `YT_DLP_JS_RUNTIME` | `node` | Signature-solving runtime |
+| `YT_DLP_EXTRACTOR_ARGS` | `youtube:player_client=mweb` | Uses the client supported by the token provider |
+| `YT_DLP_FORCE_IPV4` | `true` | Avoids cloud IPv6 routing inconsistencies |
+| `YT_DLP_COOKIES_PATH` | unset | Optional path to a Netscape-format cookie secret |
+| `YT_DLP_PROXY` | unset | Optional HTTP, HTTPS, or SOCKS proxy URL |
 | `FFMPEG_PATH` | image default | FFmpeg executable |
 
 Do not set `TRUST_PROXY_HOPS` for a directly exposed local server. Only enable it when the number of trusted reverse-proxy hops is known.
+
+## YouTube import troubleshooting
+
+After deploying the current image, Render's logs should contain both lines:
+
+```text
+Started POT server (v1.3.1) on address [::]:4416
+YouTube import: enabled
+```
+
+Also open `https://YOUR-SERVICE.onrender.com/api/health` and confirm `youtube_enabled` is `true`. Each failed job now writes its yt-dlp diagnostic to the Render log with a `[youtube-import:...]` prefix and returns a specific error code to the browser.
+
+`YOUTUBE_NETWORK_BLOCKED` means YouTube rejected Render's datacenter IP with a bot or sign-in challenge. The token provider cannot repair an IP-level block. The more durable workaround is to add a stable proxy:
+
+1. In the Render Dashboard, open the web service and choose **Environment**.
+2. Add a secret variable named `YT_DLP_PROXY`.
+3. Set it to the provider URL, for example `http://username:password@proxy.example:8080` or `socks5://username:password@proxy.example:1080`.
+4. Save and redeploy.
+
+Treat the proxy URL as a credential. Prefer a provider whose terms allow this use, and keep its exit location stable.
+
+Cookies are an optional, more brittle fallback:
+
+1. Export cookies only from an account and media you are authorized to use, in Netscape cookie-file format.
+2. In the Render service's **Environment** page, add a secret file named `youtube-cookies.txt` containing that file.
+3. Add `YT_DLP_COOKIES_PATH=/etc/secrets/youtube-cookies.txt`.
+4. Redeploy.
+
+Never commit cookies to Git. YouTube may rotate them, invalidate the session, or require cookies and requests to originate from the same IP, so cookies alone may not solve a Render IP block.
+
+`YOUTUBE_ACCESS_BLOCKED` means YouTube rejected the media request or proof-of-origin token. Confirm the POT server startup line is present, then rebuild with current pinned yt-dlp/provider releases. `YTDLP_UPDATE_REQUIRED` indicates signature behavior changed and yt-dlp should be bumped. For any other `YOUTUBE_IMPORT_FAILED`, inspect the matching `[youtube-import:...]` line rather than adding credentials speculatively.
+
+The current setup follows yt-dlp's [PO Token Guide](https://github.com/yt-dlp/yt-dlp/wiki/PO-Token-Guide). Its [FAQ](https://github.com/yt-dlp/yt-dlp/wiki/FAQ) documents cookie and proxy behavior.
 
 ## Storage and scaling
 

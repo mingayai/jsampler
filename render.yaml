@@ -27,3 +27,7 @@ services:
         value: "1"
       - key: IMPORT_MAX_QUEUED
         value: "4"
+      - key: YT_DLP_EXTRACTOR_ARGS
+        value: "youtube:player_client=mweb"
+      - key: YT_DLP_FORCE_IPV4
+        value: "true"
